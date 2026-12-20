@@ -121,7 +121,7 @@ export class EndpointCircuitBreaker {
 
     if (this.state === "CLOSED") {
       // Reset the failure window on success so isolated errors don't linger
-      this.pruneOldFailures();
+      this.failureTimestamps = [];
     }
   }
 
