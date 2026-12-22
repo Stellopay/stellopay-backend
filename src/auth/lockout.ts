@@ -89,7 +89,8 @@ export class InMemoryLockoutStore implements LockoutStore {
  */
 export interface RedisClient {
   get(key: string): Promise<string | null>;
-  set(key: string, value: string, mode: string, ttl: number): Promise<unknown>;
+  /** Mirrors the ioredis overload `set(key, value, 'PX', ms)`. */
+  set(key: string, value: string, mode: "PX", ttlMilliseconds: number): Promise<unknown>;
   del(key: string): Promise<unknown>;
 }
 
