@@ -114,7 +114,7 @@ export function withDiagnosticsIdempotency(
 // Diagnostics expose internal data shapes and volumes, so the whole router is
 // operator only: every /diagnostics/* route requires a valid session and an
 // admin address.
-diagnosticsRouter.use(requireAuth, requireAdmin);
+diagnosticsRouter.use("/diagnostics", requireAuth, requireAdmin);
 
 const EventRowSchema = z
   .object({

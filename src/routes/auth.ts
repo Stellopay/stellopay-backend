@@ -2,6 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { provider, getCachedNetworkInfo } from "../starknet/client.js";
 import {
+  CHALLENGE_TTL_MS,
   buildTypedChallenge,
   consumeChallenge,
   createChallenge,
@@ -234,6 +235,12 @@ authRouter.post("/auth/verify", async (req, res, next) => {
         // needing to read /auth/refresh's response shape too.
         refresh_token: session.token,
         expires_in_ms: session.expires_in_ms,
+      });
+      incAuthMetric(AUTH_METRICS.VERIFY_SESSION_ISSUED);
+      logAuthEvent("info", "auth.verify.session_issued", {
+        address: address.toLowerCase(),
+        expires_in_ms: session.expires_in_ms,
+        duration_ms: Date.now() - startMs,
       });
     } catch (sessionErr) {
       // Ownership was proven but the session store failed. Restore the same

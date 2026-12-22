@@ -39,6 +39,16 @@ export function setupGracefulShutdown(
   let isShuttingDown = false;
   let currentPhase: ShutdownPhase = "starting";
 
+  // Keep-alive sockets stay open after their last response, so server.close()
+  // waits forever unless idle connections are closed when they become idle.
+  if (typeof server.on === "function") {
+    server.on("request", (_req, res) => {
+      res.on("finish", () => {
+        if (isShuttingDown) server.closeIdleConnections?.();
+      });
+    });
+  }
+
   const shutdownHandler = async (signal: string) => {
     if (isShuttingDown) {
       console.warn(`[shutdown] Received ${signal} again, forcing exit`);
@@ -79,6 +89,7 @@ export function setupGracefulShutdown(
           }
           resolve();
         });
+        server.closeIdleConnections?.();
       });
 
       currentPhase = "pool_close";
