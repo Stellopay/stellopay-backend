@@ -2,6 +2,7 @@ import express from "express";
 import request from "supertest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ZodError } from "zod";
+import { Contract } from "starknet";
 
 const {
   callContract,
@@ -32,6 +33,9 @@ vi.mock("../starknet/client.js", () => ({
     callContract,
     getNonceForAddress,
     getChainId,
+  },
+  staleProvider: {
+    callContract,
   },
 }));
 vi.mock("../config.js", () => ({ env: envMock }));
@@ -200,6 +204,29 @@ describe("token metadata TTL cache", () => {
     expect(response.body.error).toBe("Token not found");
     expect(callContract).toHaveBeenCalled();
   });
+
+  it("preserves stale metadata when staleProvider serves a cached fallback", async () => {
+    callContract.mockImplementation(({ entrypoint }: { entrypoint: string }) => {
+      const values: Record<string, { value: string[]; stale: boolean }> = {
+        name: { value: ["0x55534420436f696e"], stale: true },
+        symbol: { value: ["0x55534443"], stale: true },
+        decimals: { value: ["0x6"], stale: true },
+      };
+      return Promise.resolve(values[entrypoint]);
+    });
+
+    const response = await request(makeApp()).get("/api/v1/token/0xabc/metadata");
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({
+      token: CANONICAL_TOKEN,
+      name: "USD Coin",
+      symbol: "USDC",
+      decimals: 6,
+      stale: true,
+    });
+    expect(callContract).toHaveBeenCalledTimes(3);
+  });
 });
 
 describe("existing token routes", () => {
@@ -219,6 +246,11 @@ describe("existing token routes", () => {
       CANONICAL_OWNER,
       CANONICAL_ALLOWANCE_SPENDER,
     ]);
+    expect(Contract).toHaveBeenLastCalledWith({
+      abi: expect.any(Array),
+      address: CANONICAL_TOKEN,
+      providerOrAccount: { callContract, getNonceForAddress, getChainId },
+    });
   });
 
   it("unwraps an allowance result object", async () => {

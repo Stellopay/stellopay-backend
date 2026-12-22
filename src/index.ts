@@ -29,8 +29,13 @@ import { dbReadinessMiddleware, setApplicationReady } from "./middleware/db-read
 import { setupGracefulShutdown } from "./shutdown.js";
 import { accessLogMiddleware } from "./middleware/access-log.js";
 import { requestIdMiddleware } from "./middleware/request-id.js";
-import { verifyAbiCompatibility } from "./starknet/abi.js";
+import {
+  verifyAbiCompatibility,
+  type AbiVerificationProvider,
+  type OnChainContractClass,
+} from "./starknet/abi.js";
 import { provider, getEscrowAbi, getAgreementAbi } from "./starknet/client.js";
+import { metricsRegistry, renderMetrics } from "./observability/metrics.js";
 import Redis from "ioredis";
 import { RedisStore } from "rate-limit-redis";
 import { setLockoutStore, RedisLockoutStore } from "./auth/lockout.js";
@@ -108,8 +113,13 @@ app.use(dbReadinessMiddleware);
 const redisClient = env.REDIS_URL ? new Redis(env.REDIS_URL) : undefined;
 const rateLimitStore = redisClient
   ? new RedisStore({
+      // rate-limit-redis sends raw commands and expects a reply shaped like
+      // boolean | number | string (or an array of those); ioredis's `call`
+      // resolves to `unknown`, so narrow it once here at the adapter edge.
       sendCommand: (...args: string[]) =>
-        redisClient.call(args[0]!, ...args.slice(1)),
+        redisClient.call(args[0]!, ...args.slice(1)) as Promise<
+          boolean | number | string | Array<boolean | number | string>
+        >,
     })
   : undefined;
 
@@ -236,6 +246,21 @@ app.use(
 );
 
 if (process.env.NODE_ENV !== "test") {
+  /**
+   * Thin adapter from the failover provider proxy to the minimal ABI-verification
+   * surface. starknet.js types `getClassAt`'s result as the union of legacy and
+   * Sierra contract classes, whose `abi` field is the library's own `Abi` type;
+   * the verification module only needs the loose on-chain shape, so we narrow
+   * once here instead of loosening AbiVerificationProvider.
+   */
+  const abiVerificationProvider: AbiVerificationProvider = {
+    getClassAt: (contractAddress: string, blockIdentifier?: string) =>
+      provider.getClassAt(
+        contractAddress,
+        blockIdentifier as Parameters<typeof provider.getClassAt>[1],
+      ) as unknown as Promise<OnChainContractClass>,
+  };
+
   const server = app.listen(env.PORT, () => {
     // eslint-disable-next-line no-console
     console.log(`stellopay-backend listening on :${env.PORT}`);
@@ -257,14 +282,14 @@ if (process.env.NODE_ENV !== "test") {
 
         const [escrowResult, agreementResult] = await Promise.all([
           verifyAbiCompatibility({
-            provider,
+            provider: abiVerificationProvider,
             label: "PayrollEscrow",
             contractAddress: defaults.payrollEscrowAddress,
             bundledAbi: getEscrowAbi(),
             mode: env.ABI_VERIFICATION_MODE,
           }),
           verifyAbiCompatibility({
-            provider,
+            provider: abiVerificationProvider,
             label: "WorkAgreement",
             contractAddress: defaults.workAgreementAddress,
             bundledAbi: getAgreementAbi(),

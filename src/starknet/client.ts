@@ -1,3 +1,5 @@
+import { Contract, RpcProvider } from "starknet";
+import type { Call } from "starknet";
 import { Contract, RpcProvider, type Abi } from "starknet";
 import { abiPaths, circuitBreakerConfig, starknetRpcUrls } from "../config.js";
 import { loadAbiFromContractClassJsonPath } from "./abi.js";
@@ -596,6 +598,7 @@ export function escrowContract(address: string): Contract {
   const key = `escrow:${normalized}`;
   let contract = contractCache.get(key);
   if (!contract) {
+    contract = new Contract({ abi: getEscrowAbi(), address, providerOrAccount: provider });
     contract = new Contract({ abi: getEscrowAbi() as Abi, address, providerOrAccount: provider });
     contractCache.set(key, contract);
   }
@@ -612,6 +615,7 @@ export function agreementContract(address: string): Contract {
   const key = `agreement:${normalized}`;
   let contract = contractCache.get(key);
   if (!contract) {
+    contract = new Contract({ abi: getAgreementAbi(), address, providerOrAccount: provider });
     contract = new Contract({ abi: getAgreementAbi() as Abi, address, providerOrAccount: provider });
     contractCache.set(key, contract);
   }

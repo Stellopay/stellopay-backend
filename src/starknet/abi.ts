@@ -11,7 +11,15 @@ type ContractClassJson = {
  * The `abi` field is a JSON-encoded string in Sierra classes (v2) but an
  * array in legacy (v0) classes — we normalise both in `extractOnChainAbi`.
  */
-type OnChainContractClass = {
+/**
+ * The shape of a Starknet contract class returned by `starknet_getClassAt`.
+ * The `abi` field is a JSON-encoded string in Sierra classes (v2) but an
+ * array in legacy (v0) classes — we normalise both in `extractOnChainAbi`.
+ *
+ * Exported so callers (e.g. src/index.ts) can adapt a starknet.js provider
+ * to {@link AbiVerificationProvider} with a single narrowing cast.
+ */
+export type OnChainContractClass = {
   abi?: string | unknown[] | null;
   contract_class_version?: string;
   [k: string]: unknown;

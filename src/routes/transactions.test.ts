@@ -64,17 +64,19 @@ const DEFAULT_ROW = {
 };
 
 vi.mock("../db/index.js", () => {
+  const dbMock = {
+    select: vi.fn((arg) => {
+      // Heuristic: if arg has 'count', it's a count query
+      if (arg && arg.count) {
+        return createQueryChain([{ count: 2 }]);
+      }
+      // Otherwise it's a data query
+      return createQueryChain([{ ...DEFAULT_ROW }]);
+    }),
+  };
   return {
-    db: {
-      select: vi.fn((arg) => {
-        // Heuristic: if arg has 'count', it's a count query
-        if (arg && arg.count) {
-          return createQueryChain([{ count: 2 }]);
-        }
-        // Otherwise it's a data query
-        return createQueryChain([{ ...DEFAULT_ROW }]);
-      }),
-    },
+    db: dbMock,
+    readDb: dbMock,
     schema: {
       payments: {
         from: "from",
@@ -149,13 +151,11 @@ app.use(transactionsRouter);
 // fall back to 500 for unexpected errors.
 app.use((err: any, _req: any, res: any, _next: any) => {
   console.error("Test App Error:", err);
-  const status = err.status || 500;
-  res.status(status).json({ success: false, error: err.message });
   const status: number = typeof err?.status === "number" ? err.status : 500;
   if (err?.body) {
     res.status(status).json(err.body);
   } else {
-    res.status(status).json({ error: err.message });
+    res.status(status).json({ success: false, error: err.message });
   }
 });
 

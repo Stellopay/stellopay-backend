@@ -113,6 +113,9 @@ export function withDiagnosticsIdempotency(
 
 // Diagnostics expose internal data shapes and volumes, so the whole router is
 // operator only: every /diagnostics/* route requires a valid session and an
+// admin address. The middleware is path-scoped to "/diagnostics" (not mounted
+// path-less) so unmatched /api/v1 paths still fall through to the shared 404
+// catch-all instead of surfacing a misleading 401.
 // admin address.
 diagnosticsRouter.use("/diagnostics", requireAuth, requireAdmin);
 

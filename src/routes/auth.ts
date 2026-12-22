@@ -4,6 +4,7 @@ import { provider, getCachedNetworkInfo } from "../starknet/client.js";
 import {
   CHALLENGE_TTL_MS,
   buildTypedChallenge,
+  CHALLENGE_TTL_MS,
   consumeChallenge,
   createChallenge,
   restoreChallenge,

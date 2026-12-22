@@ -397,7 +397,9 @@ function formatEventType(eventType: string): string {
  * - Requested values > 100 are silently clamped to 100.
  */
 /** Maximum allowed limit per page (configurable via env). */
-const MAX_LIMIT = env.TRANSACTIONS_MAX_LIMIT ? Number(env.TRANSACTIONS_MAX_LIMIT) : 100;
+const MAX_LIMIT = "TRANSACTIONS_MAX_LIMIT" in env && env.TRANSACTIONS_MAX_LIMIT
+  ? Number(env.TRANSACTIONS_MAX_LIMIT)
+  : 100;
 const DEFAULT_LIMIT = 50;
 /**
  * Parses `limit` and `offset` from request query, applying the pagination contract.
