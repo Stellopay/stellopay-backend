@@ -3,6 +3,7 @@ import { z } from "zod";
 import { provider, getCachedNetworkInfo } from "../starknet/client.js";
 import {
   buildTypedChallenge,
+  CHALLENGE_TTL_MS,
   consumeChallenge,
   createChallenge,
   restoreChallenge,

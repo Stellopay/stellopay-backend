@@ -291,7 +291,7 @@ export function requireAnalyticsOwner(
 
   let requestedAddress: string;
   try {
-    requestedAddress = normalizeStarknetAddress(req.params.user_address);
+    requestedAddress = normalizeStarknetAddress(z.string().parse(req.params.user_address));
   } catch {
     // Invalid address format — let the handler's StarknetAddress.parse
     // produce the 400 so there is one validation source of truth.
@@ -591,7 +591,7 @@ analyticsRouter.get(
         duration_ms: Math.round(duration * 100) / 100,
         status: "error",
         request_id: requestId,
-        user_address: req.params.user_address,
+        user_address: typeof req.params.user_address === "string" ? req.params.user_address : undefined,
         error: error instanceof Error ? error.message : String(error),
       });
     }

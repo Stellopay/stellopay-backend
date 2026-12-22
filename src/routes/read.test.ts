@@ -225,6 +225,14 @@ describe("GET /escrow/:address/balance/:agreement_id", () => {
 // Escrow summary
 // ---------------------------------------------------------------------------
 describe("GET /escrow/:address/summary/:agreement_id", () => {
+  it.each([null, {}, [], true, 1.5])("rejects malformed RPC addresses: %j", async (value) => {
+    mockEscrow.get_token.mockResolvedValue(value);
+    mockEscrow.get_agreement_balance.mockResolvedValue(0n);
+    mockEscrow.get_agreement_employer.mockResolvedValue("0xabcd");
+
+    await request(makeApp()).get("/api/v1/escrow/0x1234/summary/1").expect(500);
+  });
+
   it("returns summary with formatted addresses", async () => {
     mockEscrow.get_token.mockResolvedValue(12345n);
     mockEscrow.get_agreement_balance.mockResolvedValue({ low: 2000000n, high: 0n });

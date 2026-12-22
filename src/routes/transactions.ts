@@ -397,7 +397,9 @@ function formatEventType(eventType: string): string {
  * - Requested values > 100 are silently clamped to 100.
  */
 /** Maximum allowed limit per page (configurable via env). */
-const MAX_LIMIT = env.TRANSACTIONS_MAX_LIMIT ? Number(env.TRANSACTIONS_MAX_LIMIT) : 100;
+const MAX_LIMIT = "TRANSACTIONS_MAX_LIMIT" in env && env.TRANSACTIONS_MAX_LIMIT
+  ? Number(env.TRANSACTIONS_MAX_LIMIT)
+  : 100;
 const DEFAULT_LIMIT = 50;
 /**
  * Parses `limit` and `offset` from request query, applying the pagination contract.
@@ -998,29 +1000,6 @@ async function fetchAndBuildTransactions(
         id: p.transactionHash.slice(0, 10),
         type: p.eventType === "PaymentSent" ? "Payment Sent" : "Payment Received",
         address: formatAddress(isReceived ? p.from : p.to),
-        date: dateTime.date,
-        time: dateTime.time,
-        token: tokenInfo.name,
-        amount: finalAmount,
-        status: "Completed" as const,
-        tokenIcon: tokenInfo.icon,
-        txHash: p.transactionHash,
-        createdAt: p.createdAt,
-      };
-    }),
-    ...escrowEvents.map((e) => {
-      const dateTime = formatDate(e.createdAt);
-      const tokenAddress = escrowTokenMap.get(e.agreementId) || null;
-      const tokenInfo = getTokenInfo(tokenAddress);
-      const amountStr = formatAmount(e.amount, tokenInfo);
-      const isIncoming = e.eventType === "Released" || e.eventType === "Refunded";
-      const sign = isIncoming ? "+" : "-";
-      const finalAmount = amountStr !== "-" ? `${sign}${amountStr}` : amountStr;
-
-      return {
-        id: p.transactionHash.slice(0, 10),
-        type: formatEventType(p.eventType),
-        address: formatAddress(p.to || p.from || "N/A"),
         date: dateTime.date,
         time: dateTime.time,
         token: tokenInfo.name,

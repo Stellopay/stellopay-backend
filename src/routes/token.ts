@@ -202,7 +202,11 @@ tokenRouter.get("/token/:address/allowance/:owner/:spender", async (req, res, ne
     const spender = normalizeStarknetAddress(req.params.spender);
 
     const { Contract } = await import("starknet");
-    const tokenContract = new Contract(ERC20_ABI, tokenAddress, provider);
+    const tokenContract = new Contract({
+      abi: ERC20_ABI,
+      address: tokenAddress,
+      providerOrAccount: provider,
+    });
     const result = await tokenContract.call("allowance", [owner, spender]);
     // Handle the result - it might be a bigint or wrapped in a result object
     const allowance = typeof result === "bigint" ? result : (result as any).allowance || result;
@@ -239,11 +243,11 @@ tokenRouter.post("/prepare/token/:address/approve", async (req, res, next) => {
 
     const spender = body.spender;
 
-    const tokenContract = new (await import("starknet")).Contract(
-      ERC20_ABI,
-      tokenAddress,
-      provider,
-    );
+    const tokenContract = new (await import("starknet")).Contract({
+      abi: ERC20_ABI,
+      address: tokenAddress,
+      providerOrAccount: provider,
+    });
     const call = tokenContract.populate("approve", [spender, parseU256(body.amount)]);
     const nonce = await provider.getNonceForAddress(body.wallet_address, "pending");
     const chainId = await provider.getChainId();

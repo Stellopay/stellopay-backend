@@ -2,6 +2,7 @@ import { Router } from "express";
 import { requireAuth, requireAdmin } from "../auth/middleware.js";
 import { z } from "zod";
 import { db, schema } from "../db/index.js";
+import type { DbExecutor } from "../db/executor.js";
 import { sql, eq } from "drizzle-orm";
 import { provider } from "../starknet/client.js";
 import {
@@ -285,7 +286,7 @@ export type BackfillQueryParams = z.infer<typeof BackfillQuerySchema>;
  * @param fields - Fields to upsert (partial update)
  */
 export async function upsertBackfillProgress(
-  tx: typeof db,
+  tx: DbExecutor,
   jobName: BackfillJobName,
   fields: {
     status?: string;
