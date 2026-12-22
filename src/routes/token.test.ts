@@ -2,6 +2,7 @@ import express from "express";
 import request from "supertest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ZodError } from "zod";
+import { Contract } from "starknet";
 
 const {
   callContract,
@@ -245,6 +246,11 @@ describe("existing token routes", () => {
       CANONICAL_OWNER,
       CANONICAL_ALLOWANCE_SPENDER,
     ]);
+    expect(Contract).toHaveBeenLastCalledWith({
+      abi: expect.any(Array),
+      address: CANONICAL_TOKEN,
+      providerOrAccount: { callContract, getNonceForAddress, getChainId },
+    });
   });
 
   it("unwraps an allowance result object", async () => {

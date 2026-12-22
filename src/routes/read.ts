@@ -43,6 +43,7 @@ import { applyIndexedCacheHeaders } from "../utils/cache-headers.js";
 // ---------- validation ----------
 
 const AddressParam = z.string().min(3);
+const HexValue = z.union([z.string(), z.bigint(), z.number().int()]);
 
 function asU256FromResult(result: string[]) {
   if (!Array.isArray(result) || result.length < 2) return null;
@@ -576,8 +577,8 @@ readRouter.get("/escrow/:address/summary/:agreement_id", async (req, res, next) 
     sendIndexedResponse(req, res, {
       escrow: escrowAddress,
       agreement_id: agreement_id.toString(),
-      employer: toHexString(employer),
-      token: toHexString(token),
+      employer: toHexString(HexValue.parse(employer)),
+      token: toHexString(HexValue.parse(token)),
       balance: u256ToString(balance),
     });
   } catch (e: any) {
@@ -636,10 +637,10 @@ readRouter.get("/agreement/:address/summary/:agreement_id", async (req, res, nex
     sendIndexedResponse(req, res, {
       agreement: agreementAddress,
       agreement_id: agreement_id.toString(),
-      employer: toHexString(employer),
-      contributor: toHexString(contributor),
-      token: toHexString(token),
-      escrow: toHexString(escrow),
+      employer: toHexString(HexValue.parse(employer)),
+      contributor: toHexString(HexValue.parse(contributor)),
+      token: toHexString(HexValue.parse(token)),
+      escrow: toHexString(HexValue.parse(escrow)),
       total_amount: u256ToString(total),
       paid_amount: u256ToString(paid),
       status: Number(status),
