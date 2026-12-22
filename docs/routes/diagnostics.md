@@ -11,7 +11,7 @@ Diagnostics data exposes high-level operational telemetry and table volumes. Acc
 
 - **Authentication (`requireAuth`)**: Every request must carry a valid Starknet wallet address in the `x-user-address` header and a valid session Bearer token in the `Authorization` header (`Authorization: Bearer <token>`).
 - **Authorization (`requireAdmin`)**: The normalized `x-user-address` must match an entry in the system's `ADMIN_ADDRESSES` configuration allowlist.
-- **Dual Enforcement**: Middleware checks are registered at both the router level (`diagnosticsRouter.use(requireAuth, requireAdmin)`) and explicitly per route handler definition (`diagnosticsRouter.get("/diagnostics/events", requireAuth, requireAdmin, ...)`) to ensure privilege boundaries cannot drift during maintenance.
+- **Dual Enforcement**: Middleware checks are registered at both the router level (`diagnosticsRouter.use("/diagnostics", requireAuth, requireAdmin)`) and explicitly per route handler definition (`diagnosticsRouter.get("/diagnostics/events", requireAuth, requireAdmin, ...)`) to ensure privilege boundaries cannot drift during maintenance. The router-level registration is path-scoped to the `/diagnostics` prefix so unmatched `/api/v1/*` paths still reach the shared 404 catch-all handler rather than a misleading 401.
 
 Unauthenticated or non-admin requests receive a `401 Unauthorized` response envelope without triggering database execution.
 

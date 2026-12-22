@@ -87,6 +87,27 @@ describe("config env parsing", () => {
     expect(env.BILLING_ENABLED).toBe(false);
   });
 
+  it("defaults SKIP_ABI_VERIFICATION to false and ABI_VERIFICATION_MODE to 'fail'", async () => {
+    const { env } = await loadConfig();
+    expect(env.SKIP_ABI_VERIFICATION).toBe(false);
+    expect(env.ABI_VERIFICATION_MODE).toBe("fail");
+  });
+
+  it("parses SKIP_ABI_VERIFICATION='true' and ABI_VERIFICATION_MODE='warn'", async () => {
+    const { env } = await loadConfig({
+      SKIP_ABI_VERIFICATION: "true",
+      ABI_VERIFICATION_MODE: "warn",
+    });
+    expect(env.SKIP_ABI_VERIFICATION).toBe(true);
+    expect(env.ABI_VERIFICATION_MODE).toBe("warn");
+  });
+
+  it("rejects an invalid ABI_VERIFICATION_MODE", async () => {
+    await expect(
+      loadConfig({ ABI_VERIFICATION_MODE: "ignore" }),
+    ).rejects.toThrow(/ABI_VERIFICATION_MODE/);
+  });
+
   it("rejects an invalid CONTACT_RECIPIENT_EMAIL", async () => {
     await expect(
       loadConfig({ CONTACT_RECIPIENT_EMAIL: "not-an-email" }),

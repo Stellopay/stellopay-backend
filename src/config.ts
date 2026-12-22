@@ -62,6 +62,19 @@ export const EnvSchema = z
     ESCROW_CONTRACT_CLASS_JSON: z.string().optional(),
     AGREEMENT_CONTRACT_CLASS_JSON: z.string().optional(),
 
+    // Escape hatch: set to "true" to skip the startup ABI verification
+    // entirely (local dev / CI where the chain is unreachable). Default false.
+    SKIP_ABI_VERIFICATION: z
+      .string()
+      .optional()
+      .default("false")
+      .transform((v) => v === "true"),
+
+    // What to do when the bundled ABI mismatches the deployed contract class:
+    // - "fail" (default) aborts startup on mismatch or fetch failure.
+    // - "warn" logs a prominent warning and continues serving traffic.
+    ABI_VERIFICATION_MODE: z.enum(["fail", "warn"]).optional().default("fail"),
+
     // Pool tuning knobs for the Postgres connection pool
     DB_POOL_MAX: z.coerce.number().int().positive().optional().default(10),
     DB_POOL_IDLE_TIMEOUT_MS: z.coerce
