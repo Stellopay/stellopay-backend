@@ -82,7 +82,7 @@ const { dbMock, schemaMock, state, limitSpy, offsetSpy, callOrder } = vi.hoisted
   return { dbMock: db, schemaMock: schema, state, limitSpy, offsetSpy, callOrder };
 });
 
-vi.mock("../db/index.js", () => ({ db: dbMock, schema: schemaMock }));
+vi.mock("../db/index.js", () => ({ db: dbMock, readDb: dbMock, schema: schemaMock }));
 vi.mock("drizzle-orm", () => ({
   eq: () => "eq",
   and: () => "and",
