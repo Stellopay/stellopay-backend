@@ -4,7 +4,19 @@ import express from "express";
 import crypto from "node:crypto";
 import { Account, type TypedData } from "starknet";
 
-const { dbMock, schemaMock, mockState, eqMock, orMock, ltMock, isNotNullMock, mockProvider } = vi.hoisted(() => {
+const {
+  dbMock,
+  schemaMock,
+  mockState,
+  eqMock,
+  orMock,
+  andMock,
+  ltMock,
+  isNotNullMock,
+  isNullMock,
+  inArrayMock,
+  mockProvider,
+} = vi.hoisted(() => {
   const mockState = {
     sessions: [] as any[],
   };
@@ -29,12 +41,16 @@ const { dbMock, schemaMock, mockState, eqMock, orMock, ltMock, isNotNullMock, mo
 
   const eqMock = (col: string, val: any) => (row: any) => row[col] === val;
   const orMock = (...fns: Array<(row: any) => boolean>) => (row: any) => fns.some((fn) => fn(row));
+  const andMock = (...fns: Array<(row: any) => boolean>) => (row: any) => fns.every((fn) => fn(row));
   const ltMock = (col: string, val: Date) => (row: any) =>
     row[col] instanceof Date ? row[col].getTime() < val.getTime() : false;
   const isNotNullMock = (col: string) => (row: any) =>
     row[col] !== null && row[col] !== undefined;
+  const isNullMock = (col: string) => (row: any) =>
+    row[col] === null || row[col] === undefined;
+  const inArrayMock = (col: string, values: any[]) => (row: any) => values.includes(row[col]);
 
-  const db = {
+  const db: any = {
    insert: (table: any) => ({
       values: async (data: any) => {
         mockState.sessions.push({
@@ -48,14 +64,15 @@ const { dbMock, schemaMock, mockState, eqMock, orMock, ltMock, isNotNullMock, mo
     }),
     select: () => ({
       from: (table: any) => ({
-        where: (conditionFn: (row: any) => boolean) => ({
-          limit: (n: number) => {
+        where: (conditionFn: (row: any) => boolean) => {
+          const limit = (n: number) => {
             const filtered = mockState.sessions.filter(conditionFn);
             return {
               then: (resolve: any) => resolve(filtered.slice(0, n)),
             };
-          },
-        }),
+          };
+          return { limit, for: () => ({ limit }) };
+        },
       }),
     }),
     update: (table: any) => ({
@@ -94,7 +111,21 @@ const { dbMock, schemaMock, mockState, eqMock, orMock, ltMock, isNotNullMock, mo
     }),
   };
 
-  return { dbMock: db, schemaMock: schema, mockState, eqMock, orMock, ltMock, isNotNullMock, mockProvider };
+  db.transaction = async (callback: (tx: any) => unknown) => callback(db);
+
+  return {
+    dbMock: db,
+    schemaMock: schema,
+    mockState,
+    eqMock,
+    orMock,
+    andMock,
+    ltMock,
+    isNotNullMock,
+    isNullMock,
+    inArrayMock,
+    mockProvider,
+  };
 });
 
 vi.mock("../db/index.js", () => ({
@@ -109,8 +140,11 @@ vi.mock("../db/schema.js", () => ({ sessions: schemaMock.sessions }));
 vi.mock("drizzle-orm", () => ({
   eq: eqMock,
   or: orMock,
+  and: andMock,
   lt: ltMock,
   isNotNull: isNotNullMock,
+  isNull: isNullMock,
+  inArray: inArrayMock,
 }));
 
 vi.mock("../config.js", () => ({
@@ -465,7 +499,8 @@ describe("Auth Routes Integration", () => {
         .send({ address, signature: ["0xsig1", "0xsig2"] });
 
       expect(firstVerifyRes.status).toBe(500);
-      expect(firstVerifyRes.body.error).toContain("session db unavailable");
+      // Internal DB errors are logged server-side but must not leak to clients.
+      expect(firstVerifyRes.body.error).toBe("Unable to issue session");
 
       const retryVerifyRes = await request(appInstance)
         .post("/api/v1/auth/verify")
@@ -1244,24 +1279,22 @@ describe("debug middleware body-clone guard", () => {
   });
 
   it("redacts refresh_token from the log when body is present", async () => {
-    const logs: unknown[] = [];
-    const spy = vi.spyOn(console, "log").mockImplementation((...args) => logs.push(args));
-
+    const spies = makeSpies();
     const appInstance = makeApp();
     await request(appInstance)
       .post("/api/v1/auth/refresh")
       .send({ address: "0x1", refresh_token: "supersecretrefresh1234" });
 
-    const authLog = logs.find(
-      (entry) => Array.isArray(entry) && String(entry[0]).includes("/auth/refresh"),
-    ) as unknown[] | undefined;
+    const events = captureEvents(spies);
+    const debugEvent = events.find(
+      (e) => e.event === "auth.debug.request" && String(e.path).includes("/auth/refresh"),
+    );
+    expect(debugEvent).toBeDefined();
+    const body = (debugEvent as any).body as Record<string, unknown>;
+    expect(body.refresh_token).toBe("***");
+    expect(body.refresh_token).not.toBe("supersecretrefresh1234");
 
-    expect(authLog).toBeDefined();
-    const bodyArg = (authLog as any[])[1] as { body: Record<string, unknown> };
-    expect(bodyArg.body.refresh_token).toBe("***");
-    expect(bodyArg.body.refresh_token).not.toBe("supersecretrefresh1234");
-
-    spy.mockRestore();
+    restoreSpies(spies);
   });
 
   describe("Harden login input validation", () => {

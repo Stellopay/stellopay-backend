@@ -351,7 +351,7 @@ describe("notifications route", () => {
     ];
 
     const res = await request(makeApp()).get("/api/v1/notifications/abc").expect(200);
-    await request(makeApp()).get("/api/v1/notifications/abc").expect(200);
+    expect(res.body.total).toBe(3);
 
     expect(dbMock.select).toHaveBeenCalledTimes(4);
   });

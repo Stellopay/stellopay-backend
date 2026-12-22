@@ -113,6 +113,7 @@ describe("Graceful Shutdown", () => {
     // Call the server close callback without awaiting — it will execute
     // synchronously up to the pending `await closePool()` and yield.
     mockServer._closeCallback();
+    await Promise.resolve();
 
     expect(mockClosePool).toHaveBeenCalled();
 
@@ -200,7 +201,8 @@ describe("Graceful Shutdown", () => {
 
     // Advance past force-exit timeout
     vi.advanceTimersByTime(3_001);
-    await Promise.resolve(); // flush microtasks
+    await Promise.resolve();
+    await Promise.resolve(); // flush Promise.race rejection microtasks
 
     expect(processExitSpy).toHaveBeenCalledWith(1);
     const errCall = errorSpy.mock.calls.find((c: any) =>
@@ -230,9 +232,11 @@ describe("Graceful Shutdown", () => {
 
     handler("SIGTERM");
     mockServer._closeCallback(); // server closes fine
+    await Promise.resolve(); // let sequence advance to pool_close
 
     // Advance past force-exit timeout
     vi.advanceTimersByTime(5_001);
+    await Promise.resolve();
     await Promise.resolve();
 
     expect(processExitSpy).toHaveBeenCalledWith(1);
