@@ -48,6 +48,14 @@ Thumbs.db
 package-lock.json
 # yarn.lock
 
+# Scratch / debug artifacts at the repo root
+/old_*.ts
+/previous_*.ts
+/test-*.ts
+/pr.md
+/fix-*.cjs
+/slice-*.cjs
+
 
 
 
