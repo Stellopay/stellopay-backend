@@ -3,12 +3,17 @@ import { Router } from "express";
 import { requireAuth, requireAdmin } from "../auth/middleware.js";
 import { z } from "zod";
 import { db, schema } from "../db/index.js";
-import { eq, and, gte, lte } from "drizzle-orm";
+import { eq, and, gte, lte, asc } from "drizzle-orm";
 import { Contract } from "starknet";
 import { provider } from "../starknet/client.js";
-import { abiPaths } from "../config.js";
-import { loadAbiFromContractClassJsonPath } from "../starknet/abi.js";
-import { processTxReceipt, TxHashSchema, MAX_BATCH_SIZE, normalizeTransactionHash } from "./events.js";
+import {
+  processTxReceipt,
+  TxHashSchema,
+  MAX_BATCH_SIZE,
+  normalizeTransactionHash,
+  getWorkAgreementAbi,
+  getPayrollEscrowAbi,
+} from "./events.js";
 import { notFoundResponse } from "./not-found.js";
 import fs from "fs";
 import path from "path";
@@ -224,7 +229,12 @@ function getFirstZodErrorMessage(error: z.ZodError): string {
 function handleFailure(
   eventId: string,
   reason: string,
-): { eventId: string; status: "quarantined" | "no_receipt" | "event_not_found" | "no_change" | "error"; reason?: string } {
+): {
+  eventId: string;
+  status: "quarantined" | "no_receipt" | "event_not_found" | "no_change" | "error";
+  reason?: string;
+  error?: string;
+} {
   // If already quarantined, return immediately without incrementing count
   if (statusChangeQuarantine.has(eventId)) {
     return { eventId, status: "quarantined" };
@@ -280,7 +290,10 @@ try {
         res.status(400).json({ error: "Invalid Starknet transaction hash format" });
         return;
       }
-      const retry = handleRetry(req.params.tx_hash, e);
+      const retry = handleRetry(
+        typeof req.params.tx_hash === "string" ? req.params.tx_hash : "",
+        e,
+      );
       if (retry.status === "quarantined") {
         res.json({
           message: "Transaction quarantined after repeated failures",
@@ -396,7 +409,7 @@ reprocessEventsRouter.post(
         res.status(400).json({ error: getFirstZodErrorMessage(e) });
         return;
       }
-      next(e);
+      _next(e);
 } finally {
        releaseReprocessLock();
      }
@@ -445,7 +458,7 @@ reprocessEventsRouter.post(
       function getContract(abi: any[], address: string): Contract {
         let contract = contractCache.get(address);
         if (!contract) {
-          contract = new Contract(abi, address, provider);
+          contract = new Contract({ abi, address, providerOrAccount: provider });
           contractCache.set(address, contract);
         }
         return contract;
@@ -462,6 +475,10 @@ reprocessEventsRouter.post(
         .orderBy(asc(schema.agreementEvents.blockNumber), asc(schema.agreementEvents.eventIndex))
         .limit(limit);
 
+      const results: Array<Record<string, unknown>> = [];
+      const processedKeys = new Set<string>();
+      let updated = 0;
+
       for (const event of statusChangeEvents) {
         const evtStart = Date.now();
         const dedupKey = `${event.transactionHash}_${event.eventIndex}`;
@@ -471,17 +488,10 @@ reprocessEventsRouter.post(
         }
         processedKeys.add(dedupKey);
 
-        const handleFailure = (status: string, errorMsg?: string) => {
-          const attempts = (statusChangeRetryCounts.get(event.id) || 0) + 1;
-          if (attempts >= MAX_RETRIES) {
-            statusChangeQuarantine.add(event.id);
-            statusChangeRetryCounts.delete(event.id);
-            results.push({ eventId: event.id, status: "quarantined", reason: status, ...(errorMsg ? { error: errorMsg } : {}) });
-          } else {
-            statusChangeRetryCounts.set(event.id, attempts);
-            results.push({ eventId: event.id, status, ...(errorMsg ? { error: errorMsg } : {}) });
-          }
-        };
+        if (statusChangeQuarantine.has(event.id)) {
+          results.push({ eventId: event.id, status: "quarantined" });
+          continue;
+        }
 
         try {
           const receipt = await provider.getTransactionReceipt(event.transactionHash);
@@ -552,7 +562,7 @@ reprocessEventsRouter.post(
           }
         } catch (e: any) {
           const failure = handleFailure(event.id, "error");
-          failure.error = e?.message ?? String(e);
+          failure.error = String(e);
           results.push(failure);
         }
       }

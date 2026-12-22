@@ -10,36 +10,15 @@ import {
   releaseReprocessLock,
   getReprocessingLockStatus,
   QUARANTINE_PATH,
-  MAX_RETRIES,
-  statusChangeRetryCounts,
-  statusChangeQuarantine,
 } from "./reprocess-events.js";
 import fs from "fs";
 import path from "path";
-import { eventsRouter } from "./events.js";
+import { eventsRouter, normalizeTransactionHash } from "./events.js";
 import { db } from "../db/index.js";
 
 // Mock global fetch to ensure no network calls are made
 const originalFetch = global.fetch;
 const fetchMock = vi.fn();
-
-// Shared mock for Contract.parseEvent — controlled by tests via mockParseEvent.mockImplementation
-const mockParseEvent = vi.fn().mockImplementation((event: any) => {
-  if (event?.shouldFail) {
-    throw new Error("Failed to parse event");
-  }
-  return {
-    name: "AgreementCreated",
-    data: {
-      agreement_id: "123",
-      employer: "0x123",
-      contributor: "0x456",
-      token: "0x789",
-      mode: 0,
-      payment_type: 1,
-    },
-  };
-});
 
 // Mock database
 vi.mock("../db/index.js", () => {
@@ -69,23 +48,25 @@ vi.mock("../db/index.js", () => {
 // Mock Starknet provider and contracts
 const { mockGetTransactionReceipt, mockParseEvent } = vi.hoisted(() => ({
   mockGetTransactionReceipt: vi.fn(),
-  mockParseEvent: vi.fn().mockImplementation((event: any) => {
-    if (event?.shouldFail) {
-      throw new Error("Failed to parse event");
-    }
-    return {
-      name: "AgreementCreated",
-      data: {
-        agreement_id: "123",
-        employer: "0x123",
-        contributor: "0x456",
-        token: "0x789",
-        mode: 0,
-        payment_type: 1,
-      },
-    };
-  }),
+  mockParseEvent: vi.fn(),
 }));
+
+const defaultParseEventImplementation = (event: any) => {
+  if (event?.shouldFail) {
+    throw new Error("Failed to parse event");
+  }
+  return {
+    name: "AgreementCreated",
+    data: {
+      agreement_id: "123",
+      employer: "0x123",
+      contributor: "0x456",
+      token: "0x789",
+      mode: 0,
+      payment_type: 1,
+    },
+  };
+};
 
 const mockAgreementContractObj = {
   parseEvent: mockParseEvent,
@@ -140,6 +121,7 @@ describe("Reprocess Events Routes", () => {
     mockGetTransactionReceipt.mockReset();
     // Restore the default parseEvent implementation after each test.
     mockParseEvent.mockReset();
+    mockParseEvent.mockImplementation(defaultParseEventImplementation);
     global.fetch = fetchMock as any;
 
     // Reset retry counts, lock states, and status-change quarantine for isolation
@@ -322,19 +304,18 @@ describe("Reprocess Events Routes", () => {
       expect(res.body.error).toBe("RPC Connection Fail");
     });
 
-it("should quarantine after exceeding retry budget", async () => {
+it("should quarantine after reaching retry budget", async () => {
   const txHash = "0xabc";
-  // First three attempts fail
+  // First two attempts fail
   mockGetTransactionReceipt.mockRejectedValue(new Error("Transient error"));
   await request(app).post(`/api/v1/reprocess-events/tx/${txHash}`).expect(500);
   await request(app).post(`/api/v1/reprocess-events/tx/${txHash}`).expect(500);
-  await request(app).post(`/api/v1/reprocess-events/tx/${txHash}`).expect(500);
-  // Fourth attempt should be quarantined
+  // Third attempt reaches the retry budget and is quarantined
   const res = await request(app).post(`/api/v1/reprocess-events/tx/${txHash}`).expect(200);
   expect(res.body.message).toBe("Transaction quarantined after repeated failures");
-  expect(res.body.attempts).toBe(4);
-  // normaliseHash lowercases and ensures 0x prefix; it does not zero-pad.
-  const quarantineFile = path.join(QUARANTINE_PATH, "0xabc.json");
+  expect(res.body.attempts).toBe(3);
+  // normaliseHash lowercases, ensures 0x prefix, and zero-pads to 64 hex chars.
+  const quarantineFile = path.join(QUARANTINE_PATH, `${normalizeTransactionHash(txHash)}.json`);
   expect(fs.existsSync(quarantineFile)).toBe(true);
 });
   });
@@ -759,7 +740,9 @@ it("should quarantine after exceeding retry budget", async () => {
       const selectMock = vi.spyOn(db, "select").mockReturnValue({
         from: vi.fn().mockReturnValue({
           where: vi.fn().mockReturnValue({
-            limit: vi.fn().mockResolvedValue(mockEvents),
+            orderBy: vi.fn().mockReturnValue({
+              limit: vi.fn().mockResolvedValue(mockEvents),
+            }),
           }),
         }),
       } as any);
@@ -779,12 +762,10 @@ it("should quarantine after exceeding retry budget", async () => {
       expect(res.body.results[0]).toEqual({
         eventId: "event_1",
         status: "no_change",
-        eventType: "AgreementStatusChange",
       });
       expect(res.body.results[1]).toEqual({
         eventId: "event_2",
         status: "no_change",
-        eventType: "AgreementStatusChange",
       });
 
       selectMock.mockRestore();
@@ -960,7 +941,7 @@ it("should quarantine after exceeding retry budget", async () => {
       expect(res.body.summary.total).toBe(2);
     });
 
-    it("does not dedupe hashes that differ by leading-zero padding (normaliseHash is case/prefix only)", async () => {
+    it("dedupes unpadded and zero-padded forms of the same hash", async () => {
       const mockReceipt = {
         transaction_hash: "0x1234567890abcdef",
         blockNumber: 100,
@@ -974,17 +955,17 @@ it("should quarantine after exceeding retry budget", async () => {
       mockGetTransactionReceipt.mockResolvedValue(mockReceipt);
 
       const unpadded = "0x1234567890abcdef";
-      const padded = `0x${"0".repeat(48)}1234567890abcdef`; // different normaliseHash form
+      const padded = `0x${"0".repeat(48)}1234567890abcdef`;
 
       const res = await request(app)
         .post("/api/v1/reprocess-events/batch")
         .send({ tx_hashes: [unpadded, padded] })
         .expect(200);
 
-      // normaliseHash does not zero-pad, so each hash gets its own RPC call
-      expect(mockGetTransactionReceipt).toHaveBeenCalledTimes(2);
+      // normalizeTransactionHash zero-pads to 64 hex chars, so both forms match
+      expect(mockGetTransactionReceipt).toHaveBeenCalledTimes(1);
       expect(res.body.results).toHaveLength(2);
-      expect(res.body.summary.duplicates).toBe(0);
+      expect(res.body.summary.duplicates).toBe(1);
       expect(res.body.summary.total).toBe(2);
     });
 
@@ -1022,18 +1003,20 @@ it("should quarantine after exceeding retry budget", async () => {
 
   describe("In-flight Idempotency Guard (HTTP 409)", () => {
     it("returns HTTP 409 when a second call is made while reprocessing is in-flight", async () => {
-      // Simulate an in-flight job by explicitly acquiring the lock.
-      // This avoids race-condition-prone async timing and reliably
-      // proves that the lock gate rejects concurrent requests.
-      acquireReprocessLock();
-
       const txHash = "0x1234567890abcdef";
+      let resolveFirstCall!: (value: any) => void;
+      const slowReceiptPromise = new Promise((resolve) => {
+        resolveFirstCall = resolve;
+      });
+      mockGetTransactionReceipt.mockReturnValue(slowReceiptPromise);
 
       // Start the first request immediately (don't await — it's hanging on slowReceiptPromise)
       const firstResPromise = request(app).post(`/api/v1/reprocess-events/tx/${txHash}`).then(res => res);
 
-      // Wait briefly to ensure first request enters the handler and acquires the lock
-      await new Promise((r) => setTimeout(r, 100));
+      // Wait until the first request enters the handler and acquires the lock
+      await vi.waitFor(() => {
+        expect(mockGetTransactionReceipt).toHaveBeenCalled();
+      });
 
       // Trigger second concurrent request while first is in-flight — should get 409.
       const secondRes = await request(app)
@@ -1043,7 +1026,7 @@ it("should quarantine after exceeding retry budget", async () => {
       expect(secondRes.body.error).toBe("Reprocessing operation already in progress");
 
       // Resolve the slow promise so the first request can complete
-      resolveFirstCall!({
+      resolveFirstCall({
         transaction_hash: txHash,
         blockNumber: 100,
         events: [],
