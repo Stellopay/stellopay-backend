@@ -2,9 +2,13 @@ import { describe, it, expect, vi } from "vitest";
 
 // Must mock config.js before any module that transitively imports it
 // (backfill-events → auth/middleware → session → config).
-vi.mock("../config.js", () => ({
-  env: { ADMIN_ADDRESSES: ["0xabc1"] },
-}));
+vi.mock("../config.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../config.js")>();
+  return {
+    ...actual,
+    env: { ...actual.env, ADMIN_ADDRESSES: ["0xabc1"] },
+  };
+});
 
 vi.mock("../auth/session.js", () => ({
   requireSession: vi.fn(async () => true),

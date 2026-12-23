@@ -6,16 +6,19 @@ import path from "node:path";
 // getEscrowAbi / getAgreementAbi read abiPaths from config, so config is mocked
 // to expose unset (null) paths. abi.ts reads no config, so its own tests below
 // are unaffected by this mock.
-vi.mock("../config.js", () => ({
-  env: { STARKNET_RPC_URL: "https://rpc.test.invalid" },
-  starknetRpcUrls: ["https://rpc.test.invalid"],
-  abiPaths: { escrow: null, agreement: null },
-  starknetRpcUrls: ["https://rpc.test.invalid"],
-  defaults: {
-    payrollEscrowAddress: "0x0",
-    workAgreementAddress: "0x0",
-  },
-}));
+vi.mock("../config.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../config.js")>();
+  return {
+    ...actual,
+    env: { ...actual.env, STARKNET_RPC_URL: "https://rpc.test.invalid" },
+    starknetRpcUrls: ["https://rpc.test.invalid"],
+    abiPaths: { escrow: null, agreement: null },
+    defaults: {
+      payrollEscrowAddress: "0x0",
+      workAgreementAddress: "0x0",
+    },
+  };
+});
 
 import {
   loadAbiFromContractClassJsonPath,
