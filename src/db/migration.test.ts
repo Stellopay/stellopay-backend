@@ -1115,7 +1115,7 @@ describe("migration CLI", () => {
     expect(log).toHaveBeenCalledWith("20240104000000_schema_check_constraints.sql");
     expect(log).toHaveBeenCalledWith("0003_slow_sally_floyd.sql");
     expect(log).toHaveBeenCalledWith("0004_noisy_eternals.sql");
-    expect(log).toHaveBeenCalledWith("0005_idempotency_keys.sql");
+    expect(log).toHaveBeenCalledWith("20240107000000_idempotency_keys.sql");
     expect(log).toHaveBeenCalledWith("20260820000000_idempotency_key_status.sql");
     expect(end).toHaveBeenCalledOnce();
   });
