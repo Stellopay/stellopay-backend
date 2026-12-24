@@ -6,7 +6,9 @@ const STRK =
 const USDC =
   "0x053b40a647cedfca6ca84f542a0fe36736031905a9639a7f19a3c1e66bfd5080";
 
-const mockCallContract = vi.fn();
+const { mockCallContract } = vi.hoisted(() => ({
+  mockCallContract: vi.fn(),
+}));
 
 vi.mock("../starknet/client.js", () => ({
   provider: { callContract: mockCallContract },

@@ -9,9 +9,13 @@ const { mockAdminAddress, mockNonAdminAddress, mockValidToken } = vi.hoisted(() 
   mockValidToken: "valid-session-token",
 }));
 
-vi.mock("../config.js", () => ({
-  env: { ADMIN_ADDRESSES: [mockAdminAddress] },
-}));
+vi.mock("../config.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../config.js")>();
+  return {
+    ...actual,
+    env: { ...actual.env, ADMIN_ADDRESSES: [mockAdminAddress] },
+  };
+});
 
 vi.mock("../auth/session.js", () => ({
   requireSession: vi.fn(async (_address: string, token: string) => token === mockValidToken),
